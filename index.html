@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tembak Zombie Matematika</title>
+<style>
+  body {
+    margin: 0;
+    font-family: 'Comic Sans MS', sans-serif;
+    background: linear-gradient(to top, #88c070, #50a0d0); /* background offline */
+    overflow: hidden;
+    touch-action: manipulation;
+  }
+  #game-container {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+  }
+  .zombie {
+    position: absolute;
+    width: 80px;
+    height: 80px;
+    background: url('https://i.imgur.com/NzO0vHV.png') no-repeat center/contain;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-weight: bold;
+    color: black;
+    font-size: 1.2em;
+    text-shadow: 1px 1px white;
+  }
+  #score, #lives, #level {
+    position: absolute;
+    top: 10px;
+    font-size: 2em;
+    color: white;
+    text-shadow: 2px 2px black;
+    padding: 5px 10px;
+    background: rgba(0,0,0,0.3);
+    border-radius: 10px;
+  }
+  #score { left: 10px; }
+  #lives { right: 10px; }
+  #level { left: 50%; transform: translateX(-50%); }
+  #controls {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  button {
+    font-size: 2em;
+    padding: 15px 25px;
+    border: none;
+    border-radius: 15px;
+    background-color: orange;
+    color: white;
+    cursor: pointer;
+    min-width: 80px;
+  }
+  button:active { background-color: darkorange; }
+  #number-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div id="game-container">
+  <div id="score">Score: 0</div>
+  <div id="lives">Nyawa: 10</div>
+  <div id="level">Level: 1</div>
+
+  <div id="controls">
+    <button id="startBtn">Mulai</button>
+    <button id="pauseBtn">Pause</button>
+    <button id="resumeBtn">Lanjut</button>
+    <button id="restartBtn">Ulang</button>
+  </div>
+
+  <div id="number-buttons"></div>
+
+  <div style="position:absolute;bottom:5px;right:10px;font-size:14px;color:white;text-shadow:1px1pxblack;">
+    Dibuat oleh Karyadi – SDN 02 Sungai Laur
+  </div>
+</div>
+
+<script>
+  // --- GAME VARIABLES ---
+  let score = 0;
+  let lives = 10;
+  let level = 1;
+  const maxLevel = 6;
+  let zombies = [];
+  let spawnInterval;
+  let paused = false;
+  let mode = 'latihan'; // bisa diperluas ke 'ujian'
+
+  const gameContainer = document.getElementById('game-container');
+  const scoreEl = document.getElementById('score');
+  const livesEl = document.getElementById('lives');
+  const levelEl = document.getElementById('level');
+  const numberButtons = document.getElementById('number-buttons');
+
+  // --- AUDIO OFFLINE ---
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+  function playShootSound() {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'square';
+    osc.frequency.value = 800;
+    gain.gain.value = 0.2;
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.1);
+  }
+
+  function playZombieSound() {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 150;
+    gain.gain.value = 0.1;
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.5);
+  }
+
+  // --- GAME FUNCTIONS ---
+  function spawnZombie() {
+    const zombie = document.createElement('div');
+    zombie.className = 'zombie';
+    zombie.style.top = Math.random() * (window.innerHeight - 100) + 'px';
+    zombie.style.left = window.innerWidth + 'px';
+
+    // generate math question sesuai level
+    let maxNumber = level <= 2 ? (level==1?10:20) : level*20;
+    const a = Math.floor(Math.random() * maxNumber) + 1;
+    const b = Math.floor(Math.random() * maxNumber) + 1;
+    zombie.dataset.answer = a + b;
+    zombie.textContent = `${a} + ${b}`;
+
+    gameContainer.appendChild(zombie);
+    zombies.push(zombie);
+
+    moveZombie(zombie);
+  }
+
+  function moveZombie(zombie) {
+    const speed = 1 + level*0.5;
+    function step() {
+      if(paused) return requestAnimationFrame(step);
+      const left = parseFloat(zombie.style.left);
+      if(left < -100){
+        lives--;
+        livesEl.textContent = 'Nyawa: ' + lives;
+        gameContainer.removeChild(zombie);
+        zombies = zombies.filter(z=>z!==zombie);
+        if(lives<=0) endGame();
+      } else {
+        zombie.style.left = left - speed + 'px';
+        requestAnimationFrame(step);
+      }
+    }
+    requestAnimationFrame(step);
+  }
+
+  function shoot(answer) {
+    playShootSound();
+    zombies.forEach(zombie=>{
+      if(zombie.dataset.answer == answer){
+        score += 10;
+        scoreEl.textContent = 'Score: '+score;
+        gameContainer.removeChild(zombie);
+        zombies = zombies.filter(z=>z!==zombie);
+        playZombieSound();
+      }
+    });
+  }
+
+  function startGame(){
+    paused=false;
+    score=0;lives=10;level=1;
+    scoreEl.textContent='Score: '+score;
+    livesEl.textContent='Nyawa: '+lives;
+    levelEl.textContent='Level: '+level;
+    clearZombies();
+    spawnInterval = setInterval(spawnZombie, 2000);
+  }
+
+  function pauseGame(){ paused=true; }
+  function resumeGame(){ paused=false; }
+  function endGame(){
+    clearInterval(spawnInterval);
+    alert('Game Over! Score: '+score);
+    clearZombies();
+  }
+  function clearZombies(){
+    zombies.forEach(z=>gameContainer.removeChild(z));
+    zombies=[];
+  }
+
+  // --- BUTTON EVENTS ---
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  document.getElementById('pauseBtn').addEventListener('click', pauseGame);
+  document.getElementById('resumeBtn').addEventListener('click', resumeGame);
+  document.getElementById('restartBtn').addEventListener('click', startGame);
+
+  // --- DYNAMIC NUMBER BUTTONS ---
+  for(let i=0;i<=100;i++){
+    const btn = document.createElement('button');
+    btn.textContent = i;
+    btn.addEventListener('click',()=>shoot(i));
+    numberButtons.appendChild(btn);
+  }
+
+  // --- ZOMBIE SOUND LOOP ---
+  setInterval(()=>{ if(!paused) playZombieSound(); }, 3000);
+
+</script>
+</body>
+</html>
